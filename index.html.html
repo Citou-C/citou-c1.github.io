@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dépenses professionnelles – Déclaration contrôlée</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, sans-serif; background: #f5f4f0; color: #1a1a18; margin: 0; padding: 20px; }
+  h1 { font-size: 20px; font-weight: 500; margin: 0 0 4px; }
+  .subtitle { font-size: 13px; color: #888780; margin-bottom: 20px; }
+  .wrap { max-width: 900px; margin: 0 auto; }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .chip { padding: 5px 12px; border-radius: 20px; border: 1px solid #d3d1c7; background: #fff; color: #5f5e5a; cursor: pointer; font-size: 12px; transition: all .15s; white-space: nowrap; }
+  .chip:hover { border-color: #b4b2a9; }
+  .chip.active { border-color: transparent; color: #3C3489; background: #EEEDFE; }
+  .chip.active.blue   { color: #0C447C; background: #E6F1FB; }
+  .section-label { font-size: 11px; font-weight: 500; color: #888780; text-transform: uppercase; letter-spacing: .05em; margin: 22px 0 8px; padding-left: 2px; }
+  .cat { margin-bottom: 12px; border-radius: 10px; border: 1px solid #d3d1c7; overflow: hidden; background: #fff; }
+  .cat.highlight { border-color: #7F77DD; }
+  .cat-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; cursor: pointer; user-select: none; }
+  .cat-head:hover { background: #f8f7f3; }
+  .cat-title { font-size: 14px; font-weight: 500; flex: 1; }
+  .cat-count { font-size: 11px; color: #888780; }
+  .cat-chevron { font-size: 10px; color: #888780; transition: transform .2s; }
+  .cat-chevron.open { transform: rotate(180deg); }
+  .cat-body { padding: 0 14px 12px; }
+  .items { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .item { font-size: 12px; padding: 4px 10px; border-radius: 14px; border: 1px solid #d3d1c7; color: #5f5e5a; background: #fff; line-height: 1.4; }
+  .item.warn { border-color: #FAC775; color: #633806; background: #FAEEDA; }
+  .item.no   { border-color: #F7C1C1; color: #791F1F; background: #FCEBEB; }
+  .badge { font-size: 10px; padding: 1px 6px; border-radius: 10px; color: #fff; margin-left: 4px; display: inline-block; vertical-align: middle; }
+  .badge-ok   { background: #1D9E75; }
+  .badge-warn { background: #BA7517; }
+  .badge-no   { background: #E24B4A; }
+  .note { font-size: 11px; color: #5f5e5a; margin-top: 8px; padding: 6px 10px; background: #f5f4f0; border-radius: 6px; border-left: 3px solid #d3d1c7; line-height: 1.5; }
+  .note.avocat { border-left-color: #7F77DD; background: #EEEDFE; color: #3C3489; }
+  .hidden { display: none !important; }
+  .search-wrap { position: relative; margin-bottom: 14px; }
+  .search-wrap input { width: 100%; padding: 8px 12px 8px 34px; border-radius: 8px; border: 1px solid #d3d1c7; background: #fff; color: #1a1a18; font-size: 13px; outline: none; }
+  .search-wrap input:focus { border-color: #7F77DD; box-shadow: 0 0 0 2px #EEEDFE; }
+  .search-icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: #888780; font-size: 14px; }
+  .stats { font-size: 11px; color: #888780; text-align: right; margin-bottom: 10px; }
+  .legend { display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #5f5e5a; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .dot-ok { background: #1D9E75; } .dot-mid { background: #BA7517; } .dot-no { background: #E24B4A; }
+  @media (max-width: 600px) { body { padding: 12px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>💼 Dépenses professionnelles déductibles</h1>
+  <p class="subtitle">Déclaration contrôlée (régime réel) — Entreprise individuelle · +200 exemples dont section dédiée avocats</p>
+  <div class="legend">
+    <span class="legend-item"><span class="dot dot-ok"></span> Déductible</span>
+    <span class="legend-item"><span class="dot dot-mid"></span> Partiellement déductible</span>
+    <span class="legend-item"><span class="dot dot-no"></span> Non déductible</span>
+  </div>
+  <div class="search-wrap">
+    <span class="search-icon">🔍</span>
+    <input id="search" placeholder="Rechercher une dépense…" oninput="filterAll()">
+  </div>
+  <div class="filters" id="filters"></div>
+  <div class="stats" id="stats"></div>
+  <div id="list"></div>
+</div>
+<script>
+const cats = [
+  {
+    key:"avocat_cotisations", label:"⚖️ Avocat – Cotisations & ordre", section:"Spécifique avocats", highlight:true,
+    items:[
+      {text:"Cotisation annuelle au Barreau (CNB + Barreau local)",ok:true},
+      {text:"Contribution à l'aide juridictionnelle (CARPA)",ok:true},
+      {text:"Cotisation à l'Ordre des avocats",ok:true},
+      {text:"Cotisation CNBF – retraite de base",ok:true},
+      {text:"Cotisation CNBF – retraite complémentaire",ok:true},
+      {text:"Cotisation CNBF – prévoyance (invalidité, décès)",ok:true},
+      {text:"Assurance RCP obligatoire (responsabilité civile professionnelle)",ok:true},
+      {text:"Cotisation à une association du Barreau (conférence du stage…)",ok:true},
+      {text:"Cotisation à une section spécialisée (droit des affaires, pénal…)",ok:true},
+      {text:"Cotisation à une association de spécialistes (AFJE, ACE, FNUJA…)",ok:true},
+      {text:"Cotisation à un syndicat d'avocats (SAF, ACB…)",ok:true},
+    ],
+    note:"La CNBF est l'équivalent URSSAF des avocats. Toutes les cotisations obligatoires sont déductibles, à l'exception de la fraction non déductible de la CSG (2,4%) et de la CRDS."
+  },
+  {
+    key:"avocat_formation", label:"⚖️ Avocat – Formation continue obligatoire", section:"Spécifique avocats", highlight:true,
+    items:[
+      {text:"Formation continue obligatoire (20h/an – CNB)",ok:true},
+      {text:"Colloques et séminaires juridiques",ok:true},
+      {text:"Journées d'études organisées par le Barreau",ok:true},
+      {text:"Congrès national ou international du Barreau",ok:true},
+      {text:"Formations EFB (École de Formation du Barreau)",ok:true},
+      {text:"Formations en ligne Dalloz, EFL, Lamy, Lexis…",ok:true},
+      {text:"Frais de déplacement pour formations obligatoires",ok:true},
+      {text:"Frais d'hébergement lors de formations hors domicile",ok:true},
+      {text:"Stage de spécialisation (CPA, mastère spécialisé…)",ok:true},
+      {text:"Formation en anglais juridique ou langue étrangère pro",ok:"mid"},
+      {text:"Frais de passage d'examen de spécialisation",ok:true},
+    ],
+    note:"La formation continue est une obligation déontologique (art. 14-2 RIN). Tous les frais directement liés — inscription, déplacement, hébergement, repas sur place — sont déductibles."
+  },
+  {
+    key:"avocat_doc", label:"⚖️ Avocat – Documentation juridique", section:"Spécifique avocats", highlight:true,
+    items:[
+      {text:"Abonnement Dalloz (Dalloz.fr, bibliothèque numérique)",ok:true},
+      {text:"Abonnement LexisNexis (Lexis360)",ok:true},
+      {text:"Abonnement Lamy (Lamyline)",ok:true},
+      {text:"Abonnement Francis Lefebvre (EFL)",ok:true},
+      {text:"Abonnement Lexbase",ok:true},
+      {text:"Abonnement Doctrine.fr",ok:true},
+      {text:"Abonnement Jurisclasseur",ok:true},
+      {text:"Abonnement Gazette du Palais",ok:true},
+      {text:"Abonnement La Semaine Juridique (JCP)",ok:true},
+      {text:"Abonnement Actualité Juridique (AJ Pénal, AJDA, AJ Famille…)",ok:true},
+      {text:"Abonnement Revue de droit fiscal (RF)",ok:true},
+      {text:"Codes et ouvrages juridiques (codes annotés, traités de droit…)",ok:true},
+      {text:"Bulletins d'actualité juridique (BRDA, BJS, BTS…)",ok:true},
+      {text:"Accès à une bibliothèque juridique spécialisée",ok:true},
+      {text:"Banques de modèles d'actes et clauses",ok:true},
+      {text:"Bases de données de jurisprudence",ok:true},
+    ],
+    note:"La documentation est au cœur du métier. Ces charges sont intégralement déductibles — leur lien avec l'activité professionnelle est présumé."
+  },
+  {
+    key:"avocat_logiciels", label:"⚖️ Avocat – Logiciels métier", section:"Spécifique avocats", highlight:true,
+    items:[
+      {text:"Logiciel de gestion de cabinet (Clio, Jarvis, MyLegalSuite, Kleos…)",ok:true},
+      {text:"Logiciel de gestion des temps et honoraires",ok:true},
+      {text:"Logiciel de facturation et suivi des dossiers",ok:true},
+      {text:"Abonnement RPVA (Réseau Privé Virtuel des Avocats)",ok:true},
+      {text:"E-Barreau, e-greffe (accès procédure dématérialisée)",ok:true},
+      {text:"Certificat de signature électronique (CertEurope, Chambersign…)",ok:true},
+      {text:"Logiciel de dictée vocale (Dragon Naturally Speaking…)",ok:true},
+      {text:"Outil de gestion documentaire (iManage, NetDocuments…)",ok:true},
+      {text:"Logiciel de rédaction assistée par IA (Harvey, Luminance, Juralio…)",ok:true},
+      {text:"Coffre-fort électronique pour clients",ok:true},
+      {text:"Outil de veille juridique automatisée (Alertes Legifrance…)",ok:true},
+      {text:"Logiciel de gestion CARPA",ok:true},
+      {text:"Outil de calcul de provisions ou d'honoraires",ok:true},
+    ],
+    note:null
+  },
+  {
+    key:"avocat_robe", label:"⚖️ Avocat – Robe & équipement professionnel", section:"Spécifique avocats", highlight:true,
+    items:[
+      {text:"Robe d'avocat (achat)",ok:true},
+      {text:"Entretien et nettoyage de la robe",ok:true},
+      {text:"Épaulettes, plastron, col blanc (tenue de plaidoirie)",ok:true},
+      {text:"Cartable ou porte-documents professionnel",ok:true},
+      {text:"Mallette de transport pour dossiers d'audience",ok:true},
+      {text:"Toge de cérémonie du Barreau",ok:true},
+      {text:"Costume ou tailleur portables dans la vie quotidienne",ok:false},
+    ],
+    note:"La robe est un vêtement strictement professionnel et obligatoire pour plaider — déductible à 100%. Les tenues civiles portées au cabinet restent non déductibles même si achetées pour le travail."
+  },
+  {
+    key:"avocat_frais_proc", label:"⚖️ Avocat – Frais de procédure & actes", section:"Spécifique avocats", highlight:true,
+    items:[
+      {text:"Droits de plaidoirie (avancés pour le compte du client puis refacturés)",ok:"mid"},
+      {text:"Frais d'huissier avancés puis refacturés (débours)",ok:"mid"},
+      {text:"Frais d'expertise judiciaire avancés et refacturés",ok:"mid"},
+      {text:"Frais de traduction d'actes pour dossier",ok:true},
+      {text:"Frais de reprographie et impression de dossiers de plaidoirie",ok:true},
+      {text:"Frais de notarisation ou apostille définitivement supportés",ok:true},
+      {text:"Timbres fiscaux supportés définitivement par le cabinet",ok:true},
+      {text:"Frais de greffe définitivement à la charge du cabinet",ok:true},
+      {text:"Abonnement au service PLEX (portail de communication électronique)",ok:true},
+    ],
+    note:"Les débours (frais avancés pour le client et intégralement remboursés) ne sont ni une charge ni un produit. Seuls les frais définitivement supportés par le cabinet sont déductibles."
+  },
+  {
+    key:"avocat_cabinet", label:"⚖️ Avocat – Vie du cabinet & collaboration", section:"Spécifique avocats", highlight:true,
+    items:[
+      {text:"Redevance de collaboration versée à un cabinet d'accueil",ok:true},
+      {text:"Quote-part de charges de structure partagée (SCP, SEP…)",ok:true},
+      {text:"Secrétariat externalisé (accueil téléphonique, agenda)",ok:true},
+      {text:"Abonnement à un espace de coworking ou cabinet partagé",ok:true},
+      {text:"Frais de domiciliation auprès d'un cabinet tiers",ok:true},
+      {text:"Honoraires de correspondance (avocat correspondant)",ok:true},
+      {text:"Honoraires de sous-traitance (dossier spécialisé confié)",ok:true},
+      {text:"Service de permanence téléphonique",ok:true},
+      {text:"Location de salle d'audience ou de réunion client",ok:true},
+      {text:"Frais de gestion d'un compte CARPA",ok:true},
+      {text:"Contribution au fonds de garantie du Barreau",ok:true},
+    ],
+    note:null
+  },
+  {
+    key:"avocat_dev", label:"⚖️ Avocat – Développement & déontologie", section:"Spécifique avocats", highlight:true,
+    items:[
+      {text:"Assurance protection juridique personnelle (défense pénale pro)",ok:true},
+      {text:"Abonnement à une newsletter de déontologie (CNB, Barreau…)",ok:true},
+      {text:"Frais de participation à un moot court ou procès simulé",ok:true},
+      {text:"Frais de publication d'un article dans une revue juridique",ok:true},
+      {text:"Frais de présentation lors d'un colloque (support, déplacement)",ok:true},
+      {text:"Développement réseau – dîner d'affaires au Barreau ou entre avocats",ok:true},
+      {text:"Honoraires de médiation en cas de conflit au sein du cabinet",ok:true},
+      {text:"Site web et plaquette (dans le respect des règles de publicité déontologique)",ok:true},
+      {text:"Inscription à un annuaire juridique ou répertoire d'avocats",ok:true},
+      {text:"Frais de traduction de profil pour clientèle internationale",ok:true},
+    ],
+    note:"La publicité des avocats est encadrée par la déontologie (art. 10 et 10-1 du RIN). Tous les frais de communication respectant ces règles sont déductibles."
+  },
+
+  // ── GÉNÉRAL ─────────────────────────────────────────────────
+  {
+    key:"locaux", label:"🏢 Locaux & hébergement", section:"Charges générales",
+    items:[
+      {text:"Loyer d'un bureau ou local professionnel",ok:true},
+      {text:"Quote-part du loyer domicile (surface pro / surface totale × loyer)",ok:true},
+      {text:"Charges locatives au prorata (électricité, eau, gaz, internet)",ok:true},
+      {text:"Taxe foncière (si propriétaire – quote-part pro)",ok:true},
+      {text:"Charges de copropriété (quote-part pro)",ok:"mid"},
+      {text:"Entretien et réparations du local pro",ok:true},
+      {text:"Assurance habitation (quote-part pro)",ok:true},
+      {text:"Frais d'aménagement du bureau (peinture, revêtement de sol…)",ok:true},
+      {text:"Abonnement internet (100% si exclusivement pro, sinon prorata)",ok:"mid"},
+      {text:"Abonnement téléphone fixe (prorata pro)",ok:"mid"},
+      {text:"Alarme, vidéosurveillance du local professionnel",ok:true},
+      {text:"Frais de ménage du local pro",ok:true},
+      {text:"Coworking (abonnement mensuel ou journée)",ok:true},
+      {text:"Domiciliation commerciale",ok:true},
+      {text:"Boîte postale professionnelle",ok:true},
+    ],
+    note:"Si propriétaire : pas de loyer fictif déductible, mais toutes les charges réelles (électricité, assurance, copro) sont déductibles au prorata de la surface pro."
+  },
+  {
+    key:"materiel", label:"💻 Matériel & équipements", section:"Charges générales",
+    items:[
+      {text:"Ordinateur portable ou fixe",ok:true},
+      {text:"Écran(s) supplémentaire(s)",ok:true},
+      {text:"Clavier, souris, tapis, repose-poignet ergonomique",ok:true},
+      {text:"Webcam, micro, casque audio",ok:true},
+      {text:"Imprimante, scanner, photocopieur",ok:true},
+      {text:"Téléphone mobile professionnel",ok:true},
+      {text:"Tablette graphique ou tactile",ok:true},
+      {text:"Disque dur externe, clé USB, NAS, serveur local",ok:true},
+      {text:"Routeur, switch, câbles réseau, répéteur WiFi",ok:true},
+      {text:"Appareil photo ou caméra (usage pro documenté)",ok:true},
+      {text:"Mobilier de bureau (bureau, chaise ergonomique, rangements)",ok:true},
+      {text:"Climatiseur ou radiateur dédié au bureau",ok:true},
+      {text:"Onduleur (protection matériel informatique)",ok:true},
+      {text:"Console ou équipement gaming personnel",ok:false},
+    ],
+    note:"Immobilisations (> ~500 € HT) : amorties sur la durée d'usage (3 ans pour l'informatique en général). Votre comptable établit le tableau d'amortissement."
+  },
+  {
+    key:"logiciels", label:"📦 Logiciels & abonnements SaaS", section:"Charges générales",
+    items:[
+      {text:"Suite Adobe (Photoshop, Illustrator, InDesign…)",ok:true},
+      {text:"Microsoft 365 / Google Workspace",ok:true},
+      {text:"Logiciel de comptabilité (Pennylane, Coala, QuadraCompta…)",ok:true},
+      {text:"Logiciel de facturation (Zervant, Henrri, Sellsy…)",ok:true},
+      {text:"Outils de gestion de projet (Notion, Asana, Trello, Monday…)",ok:true},
+      {text:"Antivirus, VPN, gestionnaire de mots de passe pro",ok:true},
+      {text:"Stockage cloud pro (Dropbox Business, OneDrive, Google Drive…)",ok:true},
+      {text:"Outils de communication (Slack, Zoom, Teams…)",ok:true},
+      {text:"CRM (Salesforce, Pipedrive, HubSpot…)",ok:true},
+      {text:"Outils IA professionnels (Claude Pro, ChatGPT Plus, Copilot…)",ok:true},
+      {text:"Hébergement web, nom de domaine, certificat SSL",ok:true},
+      {text:"Signature électronique (DocuSign, Yousign, Universign…)",ok:true},
+      {text:"Outil de planification (Calendly, Acuity…)",ok:true},
+      {text:"Outil d'emailing pro (Mailchimp, Brevo, Sendinblue…)",ok:true},
+      {text:"Abonnement Spotify ou Netflix personnel",ok:false},
+    ],
+    note:"Usage mixte : déduisez uniquement la quote-part professionnelle (ex. 50% si usage équitable entre pro et perso)."
+  },
+  {
+    key:"deplacement", label:"🚗 Déplacements & transports", section:"Charges générales",
+    items:[
+      {text:"Barème kilométrique (voiture, moto, scooter, vélo électrique)",ok:true},
+      {text:"Carburant (avec note de frais ou relevé kilométrique)",ok:true},
+      {text:"Train, TGV, Eurostar, RER pour déplacements pro",ok:true},
+      {text:"Avion (vols professionnels uniquement)",ok:true},
+      {text:"Taxi, VTC (Uber, Bolt) pour mission pro",ok:true},
+      {text:"Métro, bus, tram (abonnement ou ticket unitaire pro)",ok:true},
+      {text:"Location de voiture pour mission pro",ok:true},
+      {text:"Péages autoroutiers (trajets pro)",ok:true},
+      {text:"Stationnement payant lors d'un RDV client",ok:true},
+      {text:"Hôtel lors d'un déplacement professionnel",ok:true},
+      {text:"Airbnb pour mission longue durée hors domicile",ok:true},
+      {text:"Vélo ou trottinette en libre-service (Lime, Tier, Vélib')",ok:true},
+      {text:"Frais de visa pour déplacement pro à l'étranger",ok:true},
+      {text:"Assurance voyage pro (annulation, rapatriement)",ok:true},
+      {text:"Amende de stationnement ou infraction routière",ok:false},
+      {text:"Trajet domicile ↔ lieu de travail habituel",ok:false},
+    ],
+    note:"Barème kilométrique : couvre carburant + entretien + assurance + dépréciation. Ne pas cumuler avec frais réels du même véhicule. Tenez un carnet de bord kilométrique."
+  },
+  {
+    key:"repas", label:"🍽️ Repas & réception", section:"Charges générales",
+    items:[
+      {text:"Repas seul en déplacement professionnel hors domicile habituel",ok:true},
+      {text:"Repas d'affaires avec un client (noter objet + noms)",ok:true},
+      {text:"Déjeuner avec un partenaire ou prestataire",ok:true},
+      {text:"Repas lors d'une formation hors domicile",ok:true},
+      {text:"Café ou boisson lors d'un rendez-vous professionnel",ok:true},
+      {text:"Réception professionnelle, cocktail, événement client",ok:true},
+      {text:"Séminaire d'équipe (collaborateurs ou prestataires)",ok:true},
+      {text:"Corbeille de fruits, petits gâteaux pour accueil clients",ok:true},
+      {text:"Titre-restaurant / Swile (déductible à hauteur de 60%)",ok:"mid"},
+      {text:"Repas quotidien au bureau sans contrainte de déplacement",ok:false},
+      {text:"Courses alimentaires personnelles",ok:false},
+    ],
+    note:"Sur chaque note de restaurant : date, lieu, noms des convives et objet professionnel. Sans ces mentions, la déduction est très risquée en cas de contrôle fiscal."
+  },
+  {
+    key:"formation", label:"📚 Formation & documentation", section:"Charges générales",
+    items:[
+      {text:"Formation professionnelle (CPF ou hors CPF)",ok:true},
+      {text:"Cours en ligne (Udemy, LinkedIn Learning, Coursera, OpenClassrooms…)",ok:true},
+      {text:"Masterclass, workshop, bootcamp professionnel",ok:true},
+      {text:"Conférence professionnelle (billet d'entrée)",ok:true},
+      {text:"Livres techniques ou professionnels",ok:true},
+      {text:"Revues et magazines spécialisés",ok:true},
+      {text:"Abonnements presse pro (Les Échos, HBR, The Economist…)",ok:true},
+      {text:"Documentation légale ou réglementaire",ok:true},
+      {text:"Frais d'inscription à un examen ou certification pro",ok:true},
+      {text:"Frais de déplacement pour formation professionnelle",ok:true},
+      {text:"Coaching professionnel à visée business documentée",ok:"mid"},
+      {text:"Roman, livre de cuisine, abonnement Netflix perso",ok:false},
+    ],
+    note:"Pour le coaching : justifiez l'objet professionnel (développement commercial, management, prise de parole…). Sans justification claire, risque de rejet."
+  },
+  {
+    key:"charges", label:"🧾 Charges sociales & fiscales", section:"Charges générales",
+    items:[
+      {text:"Cotisations URSSAF (maladie, maternité, allocations familiales…)",ok:true},
+      {text:"Cotisations retraite de base (CIPAV, CNAVPL, CNBF…)",ok:true},
+      {text:"Cotisations retraite complémentaire",ok:true},
+      {text:"Cotisations prévoyance (arrêt maladie, invalidité, décès)",ok:true},
+      {text:"Contrat Madelin retraite",ok:true},
+      {text:"Contrat Madelin prévoyance",ok:true},
+      {text:"Mutuelle santé pro (contrat Madelin)",ok:true},
+      {text:"Plan d'Épargne Retraite individuel (PER) – dans les limites légales",ok:"mid"},
+      {text:"Cotisations syndicales ou ordinales",ok:true},
+      {text:"Contribution à une chambre professionnelle (CCI, CMA…)",ok:true},
+      {text:"Taxe CFE (Cotisation Foncière des Entreprises)",ok:true},
+      {text:"CSG déductible (fraction de 6,8%)",ok:"mid"},
+      {text:"CSG non déductible (2,4%) et CRDS (0,5%)",ok:false},
+      {text:"Impôt sur le revenu",ok:false},
+    ],
+    note:"Le PER est déductible du revenu global (pas directement du bénéfice pro), dans la limite du plafond d'épargne retraite figurant sur votre avis d'imposition."
+  },
+  {
+    key:"banque", label:"🏦 Banque & assurances", section:"Charges générales",
+    items:[
+      {text:"Frais de tenue de compte bancaire professionnel",ok:true},
+      {text:"Commissions bancaires sur transactions pro",ok:true},
+      {text:"Frais de virement, prélèvement, carte bancaire pro",ok:true},
+      {text:"Frais de terminal de paiement (TPE, SumUp, Stripe, PayPlug…)",ok:true},
+      {text:"Assurance RC professionnelle (responsabilité civile)",ok:true},
+      {text:"Assurance multirisque professionnelle",ok:true},
+      {text:"Assurance du matériel informatique pro",ok:true},
+      {text:"Garantie décennale (BTP, artisans, architectes…)",ok:true},
+      {text:"Assurance perte d'exploitation",ok:true},
+      {text:"Assurance protection juridique professionnelle",ok:true},
+      {text:"Frais de recouvrement de créances clients",ok:true},
+      {text:"Agios liés à un décalage de trésorerie pro",ok:"mid"},
+      {text:"Intérêts d'emprunt pour achat de matériel pro",ok:true},
+      {text:"Frais de change (mission pro à l'étranger)",ok:true},
+      {text:"Frais de compte bancaire personnel",ok:false},
+    ],
+    note:null
+  },
+  {
+    key:"honoraires", label:"🤝 Honoraires & sous-traitance", section:"Charges générales",
+    items:[
+      {text:"Honoraires d'expert-comptable (tenue comptable + déclarations)",ok:true},
+      {text:"Honoraires d'avocat (conseil, contrats, contentieux…)",ok:true},
+      {text:"Honoraires de notaire (actes professionnels)",ok:true},
+      {text:"Honoraires d'un conseil en propriété intellectuelle",ok:true},
+      {text:"Prestataires et sous-traitants (avec facture + SIRET)",ok:true},
+      {text:"Graphiste, développeur, rédacteur, photographe freelance",ok:true},
+      {text:"Traducteur ou interprète pour mission pro",ok:true},
+      {text:"Consultant en stratégie, marketing ou RH",ok:true},
+      {text:"Expert-conseil (technique, qualité, sécurité…)",ok:true},
+      {text:"Portage salarial (frais de gestion)",ok:true},
+      {text:"Femme de ménage (uniquement la part bureau professionnel)",ok:"mid"},
+    ],
+    note:"Exigez toujours une facture avec numéro SIRET ou TVA intracommunautaire. Sans facture : pas de déduction possible."
+  },
+  {
+    key:"comm", label:"📣 Communication & marketing", section:"Charges générales",
+    items:[
+      {text:"Création de site internet professionnel",ok:true},
+      {text:"Maintenance, hébergement, SEO du site web",ok:true},
+      {text:"Campagnes publicitaires (Google Ads, Meta Ads, LinkedIn Ads…)",ok:true},
+      {text:"Impression de cartes de visite, flyers, brochures",ok:true},
+      {text:"Création d'un logo ou d'une identité visuelle",ok:true},
+      {text:"Shooting photo professionnel (portrait, produits…)",ok:true},
+      {text:"Vidéo de présentation ou de communication",ok:true},
+      {text:"Abonnement à un annuaire professionnel",ok:true},
+      {text:"Cadeaux clients (limite raisonnable ~69 €/an/bénéficiaire)",ok:"mid"},
+      {text:"Cartes de vœux professionnelles (impression + envoi)",ok:true},
+      {text:"Stand et frais de participation à un salon pro",ok:true},
+      {text:"Goodies et objets publicitaires à votre logo",ok:"mid"},
+      {text:"Sponsoring d'événement à finalité commerciale documentée",ok:"mid"},
+      {text:"Relations presse (agence RP, communiqués de presse)",ok:true},
+    ],
+    note:"Cadeaux > 69 €/bénéficiaire/an : à déclarer en DAS2. Goodies : acceptés si logo présent et valeur unitaire raisonnable."
+  },
+  {
+    key:"vetements", label:"👔 Tenues & équipements de protection", section:"Charges générales",
+    items:[
+      {text:"Blouse, tablier, vêtement de travail obligatoire",ok:true},
+      {text:"Tenue spécifique au métier (toque cuisinier, costume de scène…)",ok:true},
+      {text:"EPI : casque, gants, lunettes, chaussures de sécurité, gilet",ok:true},
+      {text:"Uniforme ou tenue avec logo de l'entreprise",ok:true},
+      {text:"Blouse médicale, tenue chirurgicale, gants stériles",ok:true},
+      {text:"Costume ou tailleur portables dans la vie quotidienne",ok:false},
+      {text:"Chaussures de ville classiques (même portées au bureau)",ok:false},
+      {text:"Montre, bijoux, accessoires de mode",ok:false},
+    ],
+    note:"Critère strict : vêtement spécifique à la profession et matériellement inutilisable dans la vie courante. Un costume sobre porté en ville reste non déductible, même acheté pour le travail."
+  },
+  {
+    key:"divers", label:"📎 Divers & frais généraux", section:"Charges générales",
+    items:[
+      {text:"Fournitures de bureau (papier, stylos, classeurs, post-it…)",ok:true},
+      {text:"Cartouches d'encre, toners, papier d'impression",ok:true},
+      {text:"Timbres, frais postaux, courriers recommandés pro",ok:true},
+      {text:"Frais de coursier ou de livraison professionnelle",ok:true},
+      {text:"Coffre-fort, armoire sécurisée pour documents pro",ok:true},
+      {text:"Frais de destruction de documents confidentiels",ok:true},
+      {text:"Adhésion à un club d'affaires ou réseau pro (BNI, CJD, EO…)",ok:"mid"},
+      {text:"Cotisation à une association ou syndicat professionnel",ok:true},
+      {text:"Frais de certification ISO ou d'accréditation",ok:true},
+      {text:"Frais d'huissier pour constats professionnels",ok:true},
+      {text:"Frais de médiation ou d'arbitrage professionnel",ok:true},
+      {text:"Frais de démarches administratives pro (INPI, greffe…)",ok:true},
+    ],
+    note:null
+  },
+];
+
+let openCats = {};
+cats.forEach(c => openCats[c.key] = true);
+let activeFilter = "all";
+
+function renderBadge(ok) {
+  if (ok === true)  return '<span class="badge badge-ok">✓ Déductible</span>';
+  if (ok === false) return '<span class="badge badge-no">✕ Non déductible</span>';
+  return '<span class="badge badge-warn">~ Partiel</span>';
+}
+
+function buildFilters() {
+  const f = document.getElementById("filters");
+  function addChip(label, filter, extraClass) {
+    const ch = document.createElement("span");
+    ch.className = "chip" + (filter === "all" ? " active" : "");
+    ch.textContent = label;
+    ch.onclick = () => {
+      activeFilter = filter;
+      document.querySelectorAll(".chip").forEach(x => { x.classList.remove("active","blue"); });
+      ch.classList.add("active");
+      if (extraClass) ch.classList.add(extraClass);
+      filterAll();
+    };
+    f.appendChild(ch);
+  }
+  addChip("Tout voir", "all");
+  addChip("⚖️ Avocats uniquement", "avocat");
+  addChip("🏢 Général uniquement", "general", "blue");
+}
+
+function filterAll() {
+  const s = document.getElementById("search").value.toLowerCase();
+  let total = 0;
+  cats.forEach(cat => {
+    const el = document.getElementById("cat-" + cat.key);
+    if (!el) return;
+    const isAvocat = cat.key.startsWith("avocat");
+    if (activeFilter === "avocat" && !isAvocat)  { el.classList.add("hidden"); return; }
+    if (activeFilter === "general" && isAvocat)  { el.classList.add("hidden"); return; }
+    el.classList.remove("hidden");
+    const items = el.querySelectorAll(".item");
+    let vis = 0;
+    items.forEach(it => {
+      const show = !s || it.dataset.text.includes(s);
+      it.style.display = show ? "" : "none";
+      if (show) vis++;
+    });
+    total += vis;
+    el.querySelector(".cat-count").textContent = vis + " exemple" + (vis > 1 ? "s" : "");
+    el.style.display = vis === 0 && s ? "none" : "";
+  });
+  document.getElementById("stats").textContent = total + " exemple" + (total > 1 ? "s" : "") + " affiché" + (total > 1 ? "s" : "");
+
+  // rebuild section labels visibility
+  document.querySelectorAll(".section-label").forEach(lbl => {
+    const next = lbl.nextElementSibling;
+    if (!next) { lbl.style.display = "none"; return; }
+    // find first visible cat in this section
+    let el = next;
+    let found = false;
+    while (el && !el.classList.contains("section-label")) {
+      if (!el.classList.contains("hidden") && el.style.display !== "none") { found = true; break; }
+      el = el.nextElementSibling;
+    }
+    lbl.style.display = found ? "" : "none";
+  });
+}
+
+function buildList() {
+  const list = document.getElementById("list");
+  let lastSection = null;
+  let total = 0;
+  cats.forEach(cat => {
+    total += cat.items.length;
+    if (cat.section && cat.section !== lastSection) {
+      lastSection = cat.section;
+      const lbl = document.createElement("div");
+      lbl.className = "section-label";
+      lbl.textContent = cat.section;
+      list.appendChild(lbl);
+    }
+    const div = document.createElement("div");
+    div.className = "cat" + (cat.highlight ? " highlight" : "");
+    div.id = "cat-" + cat.key;
+
+    const head = document.createElement("div");
+    head.className = "cat-head";
+    const chev = document.createElement("span");
+    chev.className = "cat-chevron open";
+    chev.textContent = "▲";
+    head.innerHTML = `<span class="cat-title">${cat.label}</span><span class="cat-count">${cat.items.length} exemples</span>`;
+    head.appendChild(chev);
+
+    const body = document.createElement("div");
+    body.className = "cat-body";
+    const itemsDiv = document.createElement("div");
+    itemsDiv.className = "items";
+    cat.items.forEach(item => {
+      const span = document.createElement("span");
+      span.className = "item" + (item.ok === false ? " no" : item.ok === "mid" ? " warn" : "");
+      span.dataset.text = item.text.toLowerCase();
+      span.innerHTML = item.text + renderBadge(item.ok);
+      itemsDiv.appendChild(span);
+    });
+    body.appendChild(itemsDiv);
+    if (cat.note) {
+      const note = document.createElement("div");
+      note.className = "note" + (cat.highlight ? " avocat" : "");
+      note.textContent = "💡 " + cat.note;
+      body.appendChild(note);
+    }
+    head.onclick = () => {
+      openCats[cat.key] = !openCats[cat.key];
+      body.style.display = openCats[cat.key] ? "" : "none";
+      chev.className = "cat-chevron" + (openCats[cat.key] ? " open" : "");
+    };
+    div.appendChild(head);
+    div.appendChild(body);
+    list.appendChild(div);
+  });
+  document.getElementById("stats").textContent = total + " exemples affichés";
+}
+
+buildFilters();
+buildList();
+filterAll();
+</script>
+</body>
+</html>
